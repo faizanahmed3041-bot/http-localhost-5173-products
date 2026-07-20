@@ -1,0 +1,52 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install dependencies (if package.json exists)
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+          else
+            echo "No package.json — skipping install"
+          fi
+
+      - name: Build (if package.json exists)
+        run: |
+          if [ -f package.json ]; then
+            npm run build
+          else
+            echo "No build step — skipping"
+          fi
+
+      - name: Prepare publish directory
+        run: |
+          if [ -d dist ]; then
+            echo "dist directory exists — will publish build output"
+          else
+            echo "dist not found — copying repository root into dist for static publish"
+            mkdir -p dist
+            # Copy files while excluding Git metadata, workflows, node_modules and any existing dist
+            rsync -av --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='dist' ./ dist/
+            # Ensure workflows are not nested inside dist
+            rm -rf dist/.github || true
+          fi
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
